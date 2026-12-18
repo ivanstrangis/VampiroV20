@@ -1492,7 +1492,7 @@ $("#btn-menu").onclick = () => { const ajena = esHojaAjena(), ia = !modoMesa();
     <button type="button" role="radio" aria-checked="${TEMA === "claro"}" data-tema="claro"><b>Claro</b><small>Fondo claro</small></button></div>
   ${F && !ajena ? `<div class="sec-lbl" style="margin-top:14px">Partida</div>
   <button class="menu-item" id="mi-partida" type="button"><b>${ia ? "Narrador IA" : "En mesa"}</b><small>${ia ? esc((CRON?.nombre || "Crónica") + (CRON?.tipo ? " · " + nombreTipo(CRON.tipo) : "")) : "Dados y ficha a mano. Tocá para jugar con Narrador IA."}</small></button>` : ""}
-  <button class="menu-item" id="mi-motor" type="button"><b>Motor del Narrador</b><small>${esc(MOTORES[MOTOR.tipo]?.nombre || "Sin motor")}${HAY_IA() ? " · "+esc(MOTOR.modelo) : " · sin clave (modo mesa)"}</small></button>
+  <button class="menu-item" id="mi-motor" type="button"><b>Motor del Narrador</b><small>${esc(MOTORES[MOTOR.tipo]?.nombre || "Sin motor")}${HAY_IA() ? " · "+esc(MOTOR.modelo) : " · cargá tu clave para jugar con IA"}</small></button>
   <button class="menu-item" id="mi-claude" type="button"><b>Jugar con Claude</b><small>Abre la versión de Claude, que narra con tu cuenta. Te lleva el personaje en un archivo.</small></button>
   <div class="sec-lbl" style="margin-top:14px">Mis personajes</div>
   <div class="pjlist" id="mi-pjs"><p class="pen">Buscando personajes…</p></div>
@@ -3158,7 +3158,7 @@ function enlazarTurno(){
 function renderJuego(){
   const r = reservaJ(), tt = tituloTirada(), reg = (MUNDO.registro_mesa||[]).slice(0,15);
   const ini = J.esp === "iniciativa", difTxt = J.dif ? J.dif : "Sin";
-  $("#s-juego").innerHTML = `
+  $("#s-juego").innerHTML = `${modoMesa() && F && !esHojaAjena() ? `<button class="menu-item" id="j-ia" type="button"><b>Jugar con Narrador IA</b><small>${HAY_IA() ? "Tu clave ya está cargada. Tocá para empezar." : "Groq gratis con tu clave, o Claude con tu cuenta."}</small></button>` : ""}
   <section class="jblk">
     <div class="chips wrap">${[...ATAJOS, ...(MUNDO.atajos_propios||[])].map(x => `<button type="button" class="chip${x.propio?" propio":""}" data-atajo="${esc(x.id)}" aria-pressed="${J.atajo===x.id}">${esc(x.t)}</button>`).join("")}<button type="button" class="chip mas" id="j-atajo-mas" aria-label="Agregar tirada predeterminada">+</button></div>
     <div class="tcard">
@@ -3197,6 +3197,7 @@ function enlazarJuego(){
   const re = () => renderJuegoConservando();
   document.querySelectorAll("[data-atajo]").forEach(b => b.onclick = () => atajo(b.dataset.atajo));
   v("j-atajo-mas").onclick = abrirAtajos;
+  if(v("j-ia")) v("j-ia").onclick = elegirNarradorIA;
   if(v("j-difm")){ v("j-difm").onclick = () => { J.dif = DIFS[Math.max(0, DIFS.indexOf(J.dif)-1)]; re(); };
     v("j-difp").onclick = () => { J.dif = DIFS[Math.min(DIFS.length-1, DIFS.indexOf(J.dif)+1)]; re(); };
     v("j-fv").onclick = () => { J.fv = !J.fv; v("j-fv").setAttribute("aria-pressed", J.fv); };
@@ -4041,6 +4042,31 @@ function elegirMotor(){
   TOOLS_MAX = 0;
 }
 function guardarMotor(m){ MOTOR = m; try { localStorage.setItem("bbn_ia", JSON.stringify(m)); } catch(_){} elegirMotor(); }
+/* ---------- Llegar fácil al Narrador IA ---------- */
+// Recién guardada una clave que anda, con un personaje propio en mesa: ofrece pasar a Narrador IA.
+function ofrecerIA(){
+  if(!F || esHojaAjena() || !modoMesa()) return;
+  abrirSheet(`<h2>Clave guardada</h2>
+  <p>¿Querés que ${esc(F.nombre || "tu personaje")} juegue ahora con el Narrador IA?</p>
+  <div class="row"><button class="btn ghost" type="button" id="oi-no">Ahora no</button><button class="btn" type="button" id="oi-si">Jugar con Narrador IA</button></div>`, () => {
+    $("#oi-no").onclick = cerrarSheet;
+    $("#oi-si").onclick = () => { cerrarSheet(); activarIA(); };
+  });
+}
+// Botón de la pantalla Juego en modo mesa: con clave va directo; sin clave deja elegir Groq o Claude.
+function elegirNarradorIA(){
+  if(HAY_IA()) return activarIA();
+  abrirSheet(`<h2>Jugar con Narrador IA</h2>
+  <p class="pen">Elegí quién narra. Las dos opciones son gratis para vos.</p>
+  <button class="menu-item" id="ei-groq" type="button"><b>Groq, en esta app</b><small>Sacás una clave gratis en console.groq.com/keys y la pegás acá una sola vez.</small></button>
+  <button class="menu-item" id="ei-claude" type="button"><b>Claude, con tu cuenta</b><small>Abre la versión de Claude y te lleva el personaje en un archivo.</small></button>
+  <div class="row"><button class="btn ghost" type="button" id="ei-x">Cancelar</button></div>`, () => {
+    $("#ei-x").onclick = cerrarSheet;
+    $("#ei-groq").onclick = () => abrirMotor(activarIA);
+    $("#ei-claude").onclick = () => abrirJugarConClaude();
+  });
+}
+
 /* ---------- Jugar con Claude: la versión de la app que corre dentro de Claude, con la cuenta del jugador ---------- */
 const APP_CLAUDE = "https://claude.ai/artifact/26TKBMSKAZRWkDUvuQiJ69";
 function abrirJugarConClaude(bajado){
@@ -4099,7 +4125,7 @@ function abrirMotor(despues){
       catch(e){ btn.disabled = false; btn.textContent = "Probar y guardar";
         err.textContent = {auth:"La clave no fue aceptada. Copiala de nuevo, completa.", rate_limited:"Llegaste al límite gratuito; probá en un rato.", cupo_diario:"Se terminó el cupo gratis de hoy para ese modelo. Probá otro modelo o mañana.", red:"No se pudo conectar (¿sin internet?). "+(e.message||"")}[e.code] || ("Falló la prueba: "+(e.message || e.code)); return; }
       guardarMotor(nuevo); cerrarSheet();
-      avisoJuego("Motor guardado: "+MOTORES[nuevo.tipo].nombre); if(despues && HAY_IA()) despues();
+      avisoJuego("Motor guardado: "+MOTORES[nuevo.tipo].nombre); if(HAY_IA()){ if(despues) despues(); else ofrecerIA(); }
     };
   });
 }
