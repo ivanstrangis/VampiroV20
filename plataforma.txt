@@ -1,0 +1,165 @@
+/* =====================================================================
+   plataforma.js — Buenos Aires by Night fuera de Claude
+   La app se escribió para correr dentro de Claude, que le daba cuatro servicios con
+   window.claude.use(...): "db" (guardado), "user" (quién es), "downloads" (bajar archivos)
+   y "sample" (la IA de Claude). Este archivo los reemplaza por servicios del propio navegador,
+   con la misma forma, para que el resto de la app no cambie:
+   - db: todo queda en este dispositivo (IndexedDB; si falla, localStorage).
+   - user: un solo jugador por dispositivo.
+   - downloads: archivo descargado, o el menú de compartir en el celular.
+   - sample: no existe afuera de Claude; el Narrador usa el motor elegido en el menú (Groq, etc.).
+   ===================================================================== */
+(function(){
+  "use strict";
+  const NOMBRE_BASE = "bbn-vampiro", TABLA = "docs", PREF_LOCAL = "bbn_doc:";
+  const cache = new Map();        // ruta -> documento
+  const oyentes = new Map();      // ruta -> Set de funciones
+  let idb = null, modo = "memoria";
+  const clonar = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x));
+  const err = (code, message) => Object.assign(new Error(message || code), {code});
+
+  function abrirIDB(){
+    return new Promise((ok, mal) => {
+      if(!self.indexedDB) return mal(err("sin_idb"));
+      let r; try { r = indexedDB.open(NOMBRE_BASE, 1); } catch(e){ return mal(e); }
+      r.onupgradeneeded = () => { if(!r.result.objectStoreNames.contains(TABLA)) r.result.createObjectStore(TABLA); };
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => mal(r.error || err("idb"));
+      r.onblocked = () => mal(err("idb_bloqueada"));
+    });
+  }
+  function leerTodo(db){
+    return new Promise((ok, mal) => {
+      const out = new Map(), tx = db.transaction(TABLA, "readonly"), req = tx.objectStore(TABLA).openCursor();
+      req.onsuccess = () => { const c = req.result; if(c){ out.set(String(c.key), c.value); c.continue(); } else ok(out); };
+      req.onerror = () => mal(req.error);
+    });
+  }
+  // Se carga todo una vez al abrir: los datos de un jugador son chicos y así la app responde al instante.
+  const listo = (async () => {
+    try {
+      idb = await abrirIDB();
+      (await leerTodo(idb)).forEach((v, k) => cache.set(k, v));
+      modo = "idb";
+    } catch(e){
+      console.warn("IndexedDB no disponible, uso localStorage", e);
+      try {
+        for(let i = 0; i < localStorage.length; i++){
+          const k = localStorage.key(i);
+          if(k && k.startsWith(PREF_LOCAL)) cache.set(k.slice(PREF_LOCAL.length), JSON.parse(localStorage.getItem(k)));
+        }
+        modo = "local";
+      } catch(_){ modo = "memoria"; }
+    }
+    // Pide al navegador que no borre los datos por falta de espacio o por no usar la app unos días.
+    try { if(navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(_){}
+  })();
+
+  let cola = Promise.resolve();
+  function persistir(ruta, valor){
+    if(modo === "idb"){
+      cola = cola.then(() => new Promise(ok => {
+        try {
+          const tx = idb.transaction(TABLA, "readwrite"), st = tx.objectStore(TABLA);
+          if(valor === undefined) st.delete(ruta); else st.put(valor, ruta);
+          tx.oncomplete = () => ok();
+          tx.onerror = tx.onabort = () => { console.warn("No se pudo guardar", ruta, tx.error); avisarError(tx.error); ok(); };
+        } catch(e){ console.warn("No se pudo guardar", ruta, e); avisarError(e); ok(); }
+      }));
+      return cola;
+    }
+    if(modo === "local"){
+      try { if(valor === undefined) localStorage.removeItem(PREF_LOCAL + ruta); else localStorage.setItem(PREF_LOCAL + ruta, JSON.stringify(valor)); }
+      catch(e){ console.warn("No se pudo guardar", ruta, e); avisarError(e); }
+    }
+    return Promise.resolve();
+  }
+  let yaAvisado = false;
+  function avisarError(e){
+    if(yaAvisado) return; yaAvisado = true;
+    const a = document.getElementById("aviso");
+    if(a){ a.textContent = "No se pudo guardar en este dispositivo (¿memoria llena o modo incógnito?). Exportá tu personaje para no perderlo."; a.hidden = false; setTimeout(() => { a.hidden = true; yaAvisado = false; }, 9000); }
+  }
+
+  const foto = (ruta, pendiente) => {
+    const v = cache.get(ruta);
+    return {exists: v !== undefined, id: ruta.split("/").pop(), metadata: {fromCache: false, hasPendingWrites: !!pendiente}, data: () => clonar(v)};
+  };
+  function avisar(ruta){
+    const s = oyentes.get(ruta); if(!s) return;
+    const f = foto(ruta, true);
+    for(const fn of [...s]) Promise.resolve().then(() => fn(f)).catch(e => console.error(e));
+  }
+  function doc(ruta){
+    ruta = String(ruta);
+    return {
+      async get(){ await listo; return foto(ruta); },
+      async set(d){ await listo; cache.set(ruta, clonar(d)); avisar(ruta); return persistir(ruta, cache.get(ruta)); },
+      async update(d){ await listo; if(!cache.has(ruta)) throw err("not-found", "No existe " + ruta);
+        const nuevo = {...cache.get(ruta), ...clonar(d)}; cache.set(ruta, nuevo); avisar(ruta); return persistir(ruta, nuevo); },
+      async delete(){ await listo; cache.delete(ruta); avisar(ruta); return persistir(ruta, undefined); },
+      onSnapshot(fn, mal){
+        let activo = true;
+        const s = oyentes.get(ruta) || new Set(); oyentes.set(ruta, s); s.add(fn);
+        listo.then(() => { if(activo) fn(foto(ruta)); }).catch(e => mal && mal(e));
+        return () => { activo = false; s.delete(fn); };
+      }
+    };
+  }
+  function collection(ruta){
+    ruta = String(ruta).replace(/\/+$/, "");
+    const consulta = filtro => ({
+      async get(){
+        await listo;
+        const docs = [];
+        for(const [k, v] of cache){
+          if(!k.startsWith(ruta + "/")) continue;
+          const id = k.slice(ruta.length + 1); if(id.includes("/")) continue;
+          if(filtro && !filtro(v)) continue;
+          docs.push({id, data: () => clonar(v)});
+        }
+        return {docs};
+      },
+      where(campo, op, valor){ if(op !== "==") throw err("op", "Solo se admite =="); const prev = filtro; return consulta(v => (!prev || prev(v)) && v && v[campo] === valor); },
+      orderBy(){ return consulta(filtro); }, limit(){ return consulta(filtro); }
+    });
+    return consulta(null);
+  }
+  const DB = {doc, collection};
+
+  // Un solo jugador por dispositivo: su carpeta es siempre "local".
+  const USUARIO = {id: async () => "local", nombre: async () => { try { return localStorage.getItem("bbn_nombre") || ""; } catch(_){ return ""; } }};
+
+  const DESCARGAS = {
+    async save({filename, data, mimeType}){
+      const tipo = mimeType || (/\.json$/i.test(filename) ? "application/json" : "text/plain");
+      const movil = window.matchMedia && matchMedia("(pointer:coarse)").matches;
+      // En el celular conviene el menú de compartir: «Guardar en Archivos», Drive o mandarlo por WhatsApp.
+      if(movil && typeof File === "function" && navigator.canShare){
+        try {
+          const archivo = new File([data], filename, {type: tipo});
+          if(navigator.canShare({files: [archivo]})){ await navigator.share({files: [archivo], title: filename}); return true; }
+        } catch(e){ if(e && e.name === "AbortError") throw err("declined", "Cancelado"); }
+      }
+      const url = URL.createObjectURL(new Blob([data], {type: tipo}));
+      const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return true;
+    }
+  };
+
+  window.claude = {
+    async use(servicio){
+      if(servicio === "db"){ await listo; return DB; }
+      if(servicio === "user") return USUARIO;
+      if(servicio === "downloads") return DESCARGAS;
+      return null;   // "sample" y cualquier otro: no existen fuera de Claude
+    }
+  };
+  window.BBN_PLATAFORMA = {listo, modoGuardado: () => modo, todo: async () => { await listo; return new Map([...cache].map(([k, v]) => [k, clonar(v)])); }};
+
+  // App instalable y sin internet. Solo en https (o localhost para pruebas).
+  if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
+    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(e => console.warn("service worker", e)); });
+  }
+})();
