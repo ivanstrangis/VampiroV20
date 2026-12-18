@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Buenos Aires by Night</title>
+<title>Vampiro Folder</title>
 <meta name="description" content="Ficha, dados y Narrador IA para Vampiro: la Mascarada V20.">
 <meta name="theme-color" content="#09090a">
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="BA by Night">
+<meta name="apple-mobile-web-app-title" content="Vampiro Folder">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Cinzel:wght@500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap">
 <style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}[hidden]:not([hidden=until-found i]){display:none!important}</style>
@@ -3809,7 +3809,7 @@ function bienvenida(){
 }
 function abrirCreacion(){ W = nuevoW(); $("#tabs").hidden = !F; mostrarPestana("crear"); if(!F) renderWz(); }
 function pantallaVacia(titulo, texto, boton){
-  $("#pj-nombre").textContent = "VampiroV20";
+  $("#pj-nombre").textContent = "Vampiro Folder";
   ["n-blood","n-fv","n-xp","n-salud"].forEach(i => $("#"+i).textContent = "–"); $("#hb-salud").innerHTML = ""; $("#escena").textContent = "";
   ["chat","juego","ficha","inv","notas","crear"].forEach(k => $("#s-"+k).hidden = k !== "juego");
   $("#tabs").hidden = true; $("#composer").hidden = true; $("#fab-dado").hidden = true;

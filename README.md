@@ -1,6 +1,6 @@
-# Buenos Aires by Night: app de jugadores
+# Vampiro Folder: app de jugadores
 
-App de jugadores para la crónica de Vampiro V20 *Buenos Aires by Night*, ahora como página web propia que se instala en el celular como una app (PWA). Funciona sin Claude.
+App de jugadores de Vampiro: la Mascarada (reglas de la edición 20º aniversario, V20), hecha para la crónica *Buenos Aires by Night*. Es una página web propia que se instala en el celular como una app (PWA). Funciona sin Claude.
 
 ## Qué hay en esta carpeta
 
@@ -41,8 +41,9 @@ Los personajes de la versión anterior pueden no aparecer, porque esta guarda en
 ## Narrador IA con Groq (gratis)
 
 1. Cada jugador entra a https://console.groq.com/keys con su propia cuenta y crea una clave (empieza con `gsk_`).
-2. En la app: **Menú → Motor del Narrador**, elige Groq, pega la clave y toca **Probar y guardar**.
-3. La clave queda **solo en ese teléfono**. No va en el código, ni en los respaldos, ni hay que mandarla por chat a nadie.
+2. En la app, en la pantalla **Juego** toca **Jugar con Narrador IA → Groq** (o **Menú → Motor del Narrador**), pega la clave y toca **Probar y guardar**.
+3. La app ofrece pasar el personaje al Narrador IA: se elige o se crea una crónica y empieza la partida.
+4. La clave queda **solo en ese teléfono**. No va en el código, ni en los respaldos, ni hay que mandarla por chat a nadie.
 
 Sin clave la app funciona igual en **modo mesa** (ficha, tiradas, sangre, FV, salud, notas, chat de mesa); solo falta el Narrador IA.
 

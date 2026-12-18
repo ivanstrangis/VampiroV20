@@ -1,8 +1,8 @@
-/* Service worker de Buenos Aires by Night.
+/* Service worker de la app de jugadores.
    - Archivos de la app: primero la red (así cada actualización llega sola) y, sin internet, la copia guardada.
    - Tipografías de Google: la copia guardada primero.
    - Nunca guarda los pedidos a la IA ni nada que no sea GET. */
-const VERSION = "bbn-v1";
+const VERSION = "bbn-v2";
 const APP = ["./", "index.html", "plataforma.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

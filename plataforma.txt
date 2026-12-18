@@ -1,5 +1,5 @@
 /* =====================================================================
-   plataforma.js — Buenos Aires by Night fuera de Claude
+   plataforma.js — la app de jugadores fuera de Claude
    La app se escribió para correr dentro de Claude, que le daba cuatro servicios con
    window.claude.use(...): "db" (guardado), "user" (quién es), "downloads" (bajar archivos)
    y "sample" (la IA de Claude). Este archivo los reemplaza por servicios del propio navegador,
